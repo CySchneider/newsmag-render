@@ -2,7 +2,8 @@
 // carousel.json: { "label": "NEWSMAG · DER TAG · MI 14.10.", "slides": [
 //   { "type": "cover", "bg": "dark|pink|light", "kicker": "DER TAG", "title": "Was heute *wichtig* war.", "sub": "7 Themen …" },
 //   { "type": "item",  "bg": "dark|light|pink", "num": "1/7", "tag": "SCHWEIZ", "title": "…", "text": "2–3 Sätze", "foot": "aus 7 Schweizer Medien" },
-//   { "type": "end",   "bg": "pink", "title": "…", "text": "…" } ] }
+//   { "type": "end",   "bg": "pink", "title": "…", "text": "…" },
+//   { "type": "raw",   "bgc": "#hex", "fgc": "#hex", "html": "…" } ] }  (raw: fertiges HTML, Schriften A und M vorhanden)
 // *…* = Akzentfarbe. Wichtiges liegt in der Mitte (Raster schneidet auf 3:4 zu → links/rechts je ~35 px weg).
 import { chromium } from 'playwright';
 import fs from 'fs';
@@ -23,10 +24,12 @@ const browser = await chromium.launch({ ...(process.env.CHROME ? { executablePat
 const page = await browser.newPage({ viewport: { width: 1080, height: 1350 } });
 const total = data.slides.length;
 for (const [i, s] of data.slides.entries()) {
-  const [bg, fg, ac, mu] = C[s.bg] || C.dark;
+  let [bg, fg, ac, mu] = C[s.bg] || C.dark;
+  if (s.type === 'raw') { bg = s.bgc || bg; fg = s.fgc || fg; } // fertiges HTML vom Worker (Tagesbild, 05.12.2026)
   const head = `<div class="top"><span>${esc(label)}</span></div>`; // keine eigene Seitenzahl: Instagram blendet oben rechts «1/7» ein
   let body = '';
-  if (s.type === 'cover') body = `${head}
+  if (s.type === 'raw') body = s.html || '';
+  else if (s.type === 'cover') body = `${head}
     <div class="mid"><div class="kick">${esc(s.kicker)}</div><h1 class="big">${rich(s.title, ac)}</h1>${s.sub ? `<p class="sub">${rich(s.sub, ac)}</p>` : ''}</div>
     <div class="bot"><span>NEWSMAG.CH</span></div><div class="pill"><span>Wischen</span><svg viewBox="0 0 34 24" aria-hidden="true"><path d="M2 12h28M20 3l10 9-10 9" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="square"/></svg></div>`;
   else if (s.type === 'end') body = `${head}
@@ -60,7 +63,8 @@ h2{font-size:104px;line-height:.94}
   await page.evaluate(() => document.fonts.ready);
   // Überlauf: zuerst Titel, dann Fliesstext verkleinern
   await page.evaluate(() => {
-    const mid = document.querySelector('.mid'), h = mid.querySelector('h1,h2'), t = mid.querySelector('.txt,.sub');
+    const mid = document.querySelector('.mid'); if (!mid) return;
+    const h = mid.querySelector('h1,h2'), t = mid.querySelector('.txt,.sub');
     const over = () => mid.scrollHeight > mid.clientHeight + 1 || h.scrollWidth > h.clientWidth + 1;
     let f = parseFloat(getComputedStyle(h).fontSize), min = f * 0.6;
     while (over() && f > min) { f -= 3; h.style.fontSize = f + 'px'; }
