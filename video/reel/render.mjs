@@ -335,10 +335,141 @@ async function renderDuo(pg, r, img) {
 }
 
 fs.mkdirSync(out, { recursive: true });
+// ---- Kreis-Reel (07.12.2026, Cy: «Ja, einbauen»; Entwurf «Newsmag Kreis-Reel», Probe Design-Files/Kreis-Reel) ----
+// r.kreis = Worker /yt-kreis { rank, total, rub, c, t, kz, title, ico, hm, label, stand, ticker: [[kz,c,t]], rings: { r: [[rel,sw,op]], d: [[rel,ang,size]] } }
+// r.amp = Lautstärke pro Bild (30 fps, 0–1, yt.py) für die Ton-Ringe. Durchgehend animiert → jedes Bild einzeln (JPG), plus cover.jpg (Titelbild fürs Raster).
+// Aufbau in halber Grösse (540×960) gezeichnet und ×2 skaliert. Sichtbereich wie Entwurf 6: Inhalt y 270–1470, rechts frei ab x ~940.
+const mono6 = b64('../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-600-normal.woff2');
+const kcss = `
+@font-face{font-family:A;src:url(data:font/woff2;base64,${font}) format('woff2');font-weight:100 900;font-stretch:62% 125%}
+@font-face{font-family:M;src:url(data:font/woff2;base64,${mono}) format('woff2');font-weight:500}
+@font-face{font-family:M;src:url(data:font/woff2;base64,${mono6}) format('woff2');font-weight:600}
+*{margin:0;box-sizing:border-box}html,body{width:1080px;height:1920px;overflow:hidden;background:#1D2533}
+#s{position:absolute;left:0;top:0;width:540px;height:960px;overflow:hidden;transform:scale(2);transform-origin:0 0;font-family:A;color:#E6EAF0}
+.ab{position:absolute;border-radius:50%}.mo{font-family:M}
+`;
+function kreisPageJs() { // läuft im Browser: window.K (Daten), draw(t)
+  const cl = v => Math.max(0, Math.min(1, v)), ease = v => 1 - Math.pow(1 - cl(v), 3), lerp = (a, b, p) => a + (b - a) * p;
+  const ring = (x, y, r) => `left:${x - r}px;top:${y - r}px;width:${2 * r}px;height:${2 * r}px`;
+  const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const K = window.K, CX = 100, CY = 262, R = 66, dark = c => { const h = c.replace('#', ''); const n = parseInt(h.length === 3 ? h.split('').map(x => x + x).join('') : h, 16); return ((n >> 16 & 255) * .3 + (n >> 8 & 255) * .59 + (n & 255) * .11) < 70; };
+  const RC = dark(K.c) ? '#E6EAF0' : K.c; // Ringe/Akzent: dunkle Rubrikfarbe (heikel) auf dunklem Grund → hell
+  const rings = K.rings && K.rings.r.length ? K.rings : { r: [.27, .36, .45, .54, .63, .72, .81, .9, .98].map((x, i) => [x, i === 8 ? 1.6 : 1, .42 + i * .066]), d: Array.from({ length: 16 }, (_, i) => [.3 + (i * .043) % .66, i * 2.39996, .045 + (i % 3) * .012]) };
+  const icon = /^<svg/.test(K.ico) ? K.ico.replace('<svg', '<svg width="22" height="22" fill="currentColor"') : `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${K.ico}</svg>`;
+  const tag = K.rank ? `NEWS #${K.rank} VON ${K.total} · ${K.rub.toUpperCase()}` : `NEWS · ${K.rub.toUpperCase()}`;
+  const A = i => K.amp.length ? K.amp[Math.max(0, Math.min(K.amp.length - 1, i))] : 0.35 + 0.25 * Math.sin(i / 4);
+  const TW = String(K.title).split(/\s+/).filter(Boolean);
+  window.draw = t => {
+    const fi = Math.round(t * 30), END = K.E0;
+    let h = '';
+    // Ton-Ringe unten (folgen Margareths Stimme)
+    { const BX = 270, BY = 1040;
+      for (let k = 0; k < 8; k++) { const ak = A(fi - k * 2), r = 118 + k * 30 + ak * 10;
+        h += `<div class="ab" style="${ring(BX, BY, r)};border:${k === 7 ? 2.5 : 1.8}px solid ${RC};opacity:${((0.16 + 0.6 * ak) * (1 - k / 10)).toFixed(3)}"></div>`;
+        for (let j = 0; j < 2; j++) { const an = -Math.PI / 2 + (j ? 0.55 : -0.55) * Math.sin(t * (0.16 + k * 0.03) + k * 1.7 + j * 2.4), d = 4 + (k % 3);
+          h += `<div class="ab" style="left:${BX + Math.cos(an) * r - d / 2}px;top:${BY + Math.sin(an) * r - d / 2}px;width:${d}px;height:${d}px;background:#E6EAF0;opacity:${(0.35 + 0.5 * ak).toFixed(3)}"></div>`; } }
+      const a0 = A(fi); h += `<div class="ab" style="${ring(BX, BY, 96 + a0 * 8)};background:${RC};opacity:${(0.18 + 0.5 * a0).toFixed(3)}"></div>`; }
+    // Kreis links oben (Live-Karten-Stil)
+    const sc = lerp(2.0, 1, ease(t / 1.0)) * (1 + 0.02 * Math.sin(t * 1.4));
+    h += `<div style="position:absolute;inset:0;transform-origin:${CX}px ${CY}px;transform:scale(${sc.toFixed(4)});opacity:${cl(t / 0.25)}">`;
+    for (let k = 0; k < 7; k++) { const r = 70 + ((k * 24 + t * 12) % 168); h += `<div class="ab" style="${ring(CX, CY, r)};border:1.2px solid ${RC};opacity:${(0.24 * (1 - (r - 70) / 168) * cl(t)).toFixed(3)}"></div>`; }
+    for (const a of K.pulses) if (t >= a && t < a + 1.4) { const p = ease((t - a) / 1.4); h += `<div class="ab" style="${ring(CX, CY, 68 + p * 60)};border:2px solid #E6EAF0;opacity:${((1 - p) * 0.6).toFixed(3)}"></div>`; }
+    for (let i = 0; i < 6; i++) { const r = 78 + (i * 9) % 26, w = (0.3 + (i % 3) * 0.12) * (i % 2 ? 1 : -1), a = i * 1.05 + t * w, d = 5 + (i % 3) * 1.5, wob = 3 * Math.sin(t * 1.5 + i);
+      h += `<div class="ab" style="left:${CX + Math.cos(a) * (r + wob) - d / 2}px;top:${CY + Math.sin(a) * (r + wob) - d / 2}px;width:${d}px;height:${d}px;background:#E6EAF0;opacity:${(0.9 * cl((t - 0.8 - i * 0.12) / 0.4)).toFixed(3)}"></div>`; }
+    h += `<div class="ab" style="${ring(CX, CY, R)};background:${K.c};border:2.5px solid #E6EAF0"></div>`;
+    for (const g of rings.r) h += `<div class="ab" style="${ring(CX, CY, g[0] * R)};border:1px solid ${K.t};opacity:${g[2]}"></div>`;
+    rings.d.forEach((g, i) => { const rr = g[0] * R, w = (12 / Math.max(rr, 8)) * (i % 2 ? 1 : -1.2), a = g[1] + t * w, d = Math.max(3, g[2] * R * 1.35), r = rr + Math.sin(t * 1.8 + i);
+      h += `<div class="ab" style="left:${CX + Math.cos(a) * r - d / 2}px;top:${CY + Math.sin(a) * r - d / 2}px;width:${d}px;height:${d}px;background:${K.t}"></div>`; });
+    h += `<div class="ab" style="${ring(CX, CY, 20)};background:${K.t};color:${K.c};display:flex;align-items:center;justify-content:center">${icon}</div>`;
+    if (K.rank) h += `<div class="ab" style="${ring(CX + 47.5, CY - 47.5, 21)};background:#E6EAF0;border:3.5px solid #1D2533;color:#1D2533;font-weight:900;font-size:${K.rank > 9 ? 18 : 23}px;display:flex;align-items:center;justify-content:center;line-height:1">${K.rank}</div>`;
+    h += `</div>`;
+    // Ticker: alle Themen der Karte, nur am Anfang und am Schluss
+    const tkO = t < END - 4 ? 1 - cl((t - 3.5) / 0.4) : cl((t - END) / 0.4), tkX = 40 - (t < END - 4 ? t : t - END + 0.3) * 70;
+    if (tkO > 0.001 && K.ticker.length) { h += `<div style="position:absolute;left:0;right:0;top:138px;height:34px;background:#11161F;overflow:hidden;display:flex;align-items:center;opacity:${tkO.toFixed(3)}"><div style="display:flex;align-items:center;gap:20px;white-space:nowrap;padding-left:92px;transform:translateX(${tkX.toFixed(1)}px)">`;
+      K.ticker.forEach((x, i) => { h += `<span style="display:flex;align-items:center;gap:7px;font-size:15px;font-weight:800;font-stretch:72%;text-transform:uppercase;color:${i === K.rank - 1 ? RC : '#E6EAF0'}"><span style="width:19px;height:19px;border-radius:50%;background:${x[1]};color:${x[2]};font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;${dark(x[1]) ? 'box-shadow:0 0 0 1.5px #E6EAF0;' : ''}">${i + 1}</span>${esc(x[0])}</span>`; });
+      h += `</div><div class="mo" style="position:absolute;left:0;top:0;bottom:0;width:80px;background:#FF00A6;color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px"><span style="width:7px;height:7px;border-radius:50%;background:#fff;opacity:${(0.4 + 0.6 * Math.abs(Math.sin(t * 2.4))).toFixed(2)}"></span>${esc(K.hm)}</div></div>`; }
+    // Kopf neben dem Kreis
+    h += `<div style="position:absolute;left:190px;right:32px;top:202px"><div class="mo" style="font-size:12px;font-weight:600;letter-spacing:.06em;color:rgba(230,234,240,.8)">${esc(K.label)}</div><div style="font-size:27px;font-weight:900;font-stretch:72%;text-transform:uppercase;line-height:.98;margin-top:8px">Was die Schweiz gerade beschäftigt</div><div class="mo" style="font-size:12px;font-weight:600;letter-spacing:.1em;color:${RC};margin-top:10px;opacity:${cl((t - 0.8) / 0.4)}">${esc(tag)}</div></div>`;
+    // Titel + Sprechtext
+    let words = '', subO = 0;
+    const cc = K.chunks.filter(c => t >= c.t0 - 0.06).at(-1); // laufendes Häppchen (das nächste übernimmt nahtlos)
+    if (cc && t < cc.t1 + 0.25) { const nx = K.chunks[K.chunks.indexOf(cc) + 1]; words = cc.ws.map(x => `<span style="color:${t >= x.s ? '#E6EAF0' : 'rgba(230,234,240,.3)'}">${esc(x.w)}</span>`).join(''); subO = (K.chunks.indexOf(cc) ? 1 : cl((t + 0.06) / 0.12)) * (nx && nx.t0 - cc.t1 < 0.3 ? 1 : cl((cc.t1 + 0.25 - t) / 0.2)); }
+    h += `<div style="position:absolute;left:32px;right:60px;top:358px;opacity:${1 - cl((t - END + 0.3) / 0.35)}"><div style="display:flex;flex-wrap:wrap;column-gap:${(K.tfs * .23).toFixed(1)}px;font-size:${K.tfs}px;font-weight:900;font-stretch:68%;line-height:.93;text-transform:uppercase">`;
+    TW.forEach((w, i) => { const p = ease((t + 0.25 - i * 0.05) / 0.4); h += `<span style="opacity:${p.toFixed(3)};transform:translateY(${((1 - p) * 24).toFixed(1)}px)">${esc(w)}</span>`; });
+    h += `</div><div style="display:flex;flex-wrap:wrap;column-gap:7px;margin-top:24px;font-size:27px;line-height:1.28;font-weight:600;opacity:${subO.toFixed(3)}">${words}</div></div>`;
+    // Schluss
+    const eo = cl((t - END) / 0.45), ey = (1 - ease((t - END) / 0.7)) * 30;
+    if (eo > 0) h += `<div style="position:absolute;left:32px;right:60px;top:380px;opacity:${eo.toFixed(3)};transform:translateY(${ey.toFixed(1)}px)"><div style="font-size:${K.rank ? 104 : 84}px;font-weight:900;font-stretch:68%;text-transform:uppercase;line-height:.9">${K.rank ? `#${K.rank} von ${K.total} News` : 'Live auf newsmag.ch'}</div><div class="mo" style="font-size:14px;margin-top:22px;letter-spacing:.04em;line-height:1.6">STAND ${esc(K.stand).toUpperCase()}<br>${K.rank ? `ALLE ${K.total} LIVE AUF NEWSMAG.CH` : 'ALLE THEMEN AUF NEWSMAG.CH'}</div></div>`;
+    document.getElementById('s').innerHTML = h;
+  };
+  window.fitTitle = () => { // Titel so gross wie möglich: höchstens 5 Zeilen, 36–52 px
+    const d = document.createElement('div'); d.style.cssText = 'position:absolute;left:32px;width:448px;display:flex;flex-wrap:wrap;font-weight:900;font-stretch:68%;line-height:.93;text-transform:uppercase;visibility:hidden';
+    d.innerHTML = TW.map(w => `<span>${esc(w)}</span>`).join(''); document.getElementById('s').appendChild(d);
+    let fs = 52; for (; fs > 36; fs -= 2) { d.style.fontSize = fs + 'px'; d.style.columnGap = (fs * .23) + 'px'; if (d.offsetHeight <= fs * .93 * 5 + 2 && d.scrollWidth <= 450) break; }
+    d.remove(); K.tfs = fs; return fs;
+  };
+}
+function kreisCoverHtml(K) { // Titelbild 1080×1920 (Mitte 3:4 = Profilraster): Rubrikfläche, angeschnittener Kreis, Icon, Rang, Kurzzeile gross, Nebel hinter dem Titel
+  const icon = /^<svg/.test(K.ico) ? K.ico.replace('<svg', '<svg width="58" height="58" fill="currentColor"') : `<svg width="58" height="58" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${K.ico}</svg>`;
+  const rings = [[90, 2, .35], [135, 2, .42], [180, 2, .5], [225, 2, .58], [268, 3, .7]].map(([r, w, o]) => `<div class="ab" style="left:${400 - r}px;top:${260 - r}px;width:${2 * r}px;height:${2 * r}px;border:${w}px solid currentColor;opacity:${o}"></div>`).join('');
+  const dots = [[318, 98, 20], [470, 150, 16], [250, 300, 22], [520, 330, 18], [300, 430, 14], [420, 440, 20], [205, 190, 16], [560, 230, 14]].map(([x, y, d]) => `<div class="ab" style="left:${x}px;top:${y}px;width:${d}px;height:${d}px;background:currentColor"></div>`).join('');
+  const day = (String(K.stand).match(/^(\d+\.\d+\.)/) || [])[1] || '';
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${kcss}</style></head><body><div id="s" style="background:${K.c};color:${K.t}"><div style="position:absolute;left:0;top:120px;width:540px;height:720px;overflow:hidden">
+<div class="ab" style="left:120px;top:-20px;width:560px;height:560px;border:7px solid #E6EAF0"></div>${rings}${dots}
+<div class="ab" style="left:340px;top:200px;width:120px;height:120px;background:currentColor;display:flex;align-items:center;justify-content:center"><span style="color:${K.c};display:flex">${icon}</span></div>
+${K.rank ? `<div class="ab" style="left:148px;top:8px;width:108px;height:108px;background:#E6EAF0;border:9px solid #1D2533;color:#1D2533;font-weight:900;font-size:${K.rank > 9 ? 48 : 60}px;display:flex;align-items:center;justify-content:center;line-height:1">${K.rank}</div>` : ''}
+<div style="position:absolute;left:0;right:0;bottom:0;height:520px;background:linear-gradient(to top,${K.c} 0%,${K.c} 42%,${K.c}00 100%);opacity:.94"></div>
+<div id="kz" style="position:absolute;left:34px;right:34px;bottom:84px;font-size:84px;font-weight:900;font-stretch:68%;line-height:.9;text-transform:uppercase;text-shadow:0 0 28px ${K.c},0 0 10px ${K.c}">${esc(K.kz)}</div>
+<div style="position:absolute;left:34px;right:34px;bottom:34px;display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:28px;font-weight:900;font-stretch:72%;letter-spacing:.02em">NEWSMAG</span><span class="mo" style="font-size:18px;font-weight:600;letter-spacing:.06em">${esc(String(K.rub).toUpperCase())} · ${esc(day)}</span></div>
+</div></div></body></html>`;
+}
+async function renderKreis(pg, r) {
+  const K = { ...r.kreis };
+  const sl = []; let t = 0;
+  for (const c of r.caps) { sl.push(timed(c.text, t, t + c.dur, c.wt)); t += c.dur; }
+  const V_END = t, E0 = V_END + (r.gap || 0.35), T_END = E0 + (r.end ? r.end.dur : 0) + 0.6;
+  // Sprechtext in Häppchen (höchstens ~3 Zeilen), am liebsten nach Satzzeichen getrennt
+  const chunks = [], MAXC = 70, len = a => a.map(y => y.w).join(' ').length;
+  for (const ws of sl) {
+    const cl = []; let cur = []; // Teilsätze (nach , ; : –)
+    for (const x of ws) { cur.push(x); if (/[,;:–]$/.test(x.w)) { cl.push(cur); cur = []; } }
+    if (cur.length) cl.push(cur);
+    const parts = [];
+    for (const c of cl) { if (len(c) <= MAXC) { parts.push(c); continue; } // zu langer Teilsatz: gleichmässig nach Wörtern teilen
+      const n = Math.ceil(len(c) / MAXC), per = Math.ceil(c.length / n); for (let i = 0; i < c.length; i += per) parts.push(c.slice(i, i + per)); }
+    let acc = [];
+    for (const q of parts) { if (acc.length && len([...acc, ...q]) > MAXC) { chunks.push({ ws: acc, t0: acc[0].s }); acc = []; } acc = [...acc, ...q]; }
+    if (acc.length) chunks.push({ ws: acc, t0: acc[0].s });
+  }
+  chunks.forEach((c, i) => { c.t1 = i + 1 < chunks.length ? Math.min(chunks[i + 1].t0, V_END) : V_END; });
+  if (process.env.KDEBUG) console.log(chunks.map(c => `${c.t0.toFixed(2)}–${c.t1.toFixed(2)} ${c.ws.map(x => x.w).join(' ')}`).join('\n'));
+  const sentStarts = [0.9, ...sl.slice(1).map(ws => ws[0]?.s).filter(x => x != null)];
+  Object.assign(K, { chunks, pulses: sentStarts, E0: r.end ? E0 : V_END, amp: r.amp || [], ticker: K.ticker || [] });
+  const dir = `${out}/${r.k}`; fs.mkdirSync(dir, { recursive: true });
+  // Titelbild
+  await pg.setContent(kreisCoverHtml(K)); await pg.evaluate(() => document.fonts.ready);
+  await pg.evaluate(() => { const k = document.getElementById('kz'); let s = 84; while (s > 56 && (k.scrollWidth > k.offsetWidth + 2 || k.offsetHeight > s * .9 * 3 + 4)) { s -= 4; k.style.fontSize = s + 'px'; } });
+  await pg.screenshot({ path: `${dir}/cover.jpg`, type: 'jpeg', quality: 90 });
+  // Reel: Seite einmal laden, dann Bild für Bild zeichnen
+  await pg.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${kcss}</style></head><body><div id="s"></div><script>window.K=${JSON.stringify(K).replace(/</g, '\\u003c')};(${kreisPageJs.toString()})();</script></body></html>`);
+  await pg.evaluate(() => document.fonts.ready);
+  await pg.evaluate(() => window.fitTitle());
+  const n = Math.ceil(T_END * FPS), list = [];
+  for (let i = 0; i < n; i++) {
+    await pg.evaluate(tt => window.draw(tt), i / FPS);
+    const name = `f${String(i).padStart(4, '0')}.jpg`; await pg.screenshot({ path: `${dir}/${name}`, type: 'jpeg', quality: 88 });
+    list.push(`file '${name}'\nduration ${(1 / FPS).toFixed(5)}`);
+  }
+  list.push(list.at(-1).split('\n')[0]);
+  fs.writeFileSync(`${dir}/list.txt`, list.join('\n') + '\n');
+  return { k: r.k, v: +V_END.toFixed(3), e0: +E0.toFixed(3), T: +T_END.toFixed(3), waveY: 0, wave: K.c, nowave: true, cover: `${dir}/cover.jpg` };
+}
+
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
 const pg = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
 const meta = [];
 for (const r of R.reels) {
+  if (r.kreis && !r.list) { meta.push(await renderKreis(pg, r)); continue; } // Kreis-Reel (07.12.2026)
   if (r.duo && !r.list) { meta.push(await renderDuo(pg, r, r.img && fs.existsSync(r.img) ? fs.readFileSync(r.img).toString('base64') : null)); continue; } // Duoton (21.11.2026)
   if (r.bg && fs.existsSync(r.bg)) { meta.push(await renderPoster(pg, r, fs.readFileSync(r.bg).toString('base64'))); continue; } // Plakat (Entwurf C)
   const [bg, fg, acc, cb, cf, wave, dim] = TH[r.theme] || TH.dunkel;

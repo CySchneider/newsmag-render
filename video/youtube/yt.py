@@ -256,6 +256,28 @@ def mean_db(args):
         return None
 
 
+def amp_env(args):
+    """Lautstärke pro Bild (30 fps) eines Tonstücks, roh (RMS); [] bei Fehler. Für die Ton-Ringe im Kreis-Reel (07.12.2026)."""
+    try:
+        import array
+        raw = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error"] + args + ["-ac", "1", "-ar", "8000", "-f", "s16le", "-"], capture_output=True, timeout=60).stdout
+        d = array.array("h"); d.frombytes(raw[:len(raw) // 2 * 2]); st = 8000 // 30
+        return [(sum(x * x for x in d[i:i + st:2]) / max(1, len(d[i:i + st:2]))) ** .5 for i in range(0, len(d) - st + 1, st)]
+    except Exception as e:
+        print("amp_env", e, flush=True); return []
+
+
+def kreis_amp(r):
+    """Stimme (Ausschnitt aus ep.mp3) + Pause + Endsatz → 0–1 pro Bild, geglättet (schnell an, langsam aus)."""
+    a = amp_env(["-ss", f"{r['a']:.3f}", "-to", f"{r['b']:.3f}", "-i", "ep.mp3"])
+    e = r.get("end")
+    if e: a += [0.0] * int(round((r.get("gap") or 0.35) * 30)) + amp_env(["-i", e["file"]])
+    if not a: return []
+    m = sorted(a)[int(len(a) * .95)] or 1; out, v = [], 0.0
+    for x in a: v = max(min(1.0, x / m), v * .82); out.append(round(v, 3))
+    return out
+
+
 def end_gain(voice_db, end_file):
     """Endsatz so laut wie die Stimme im Reel (Cy 09.11.2026: Endsatz klang leiser). Die Stimme kommt aus der fertig gemischten
     Folge (dort schon bis 1.33× verstärkt), der Endsatz ist eine rohe Einzelaufnahme → Unterschied ausgleichen, begrenzt auf 0.8–3×."""
@@ -277,6 +299,14 @@ def build_reels(job, caps, scenes):
     os.makedirs("reels", exist_ok=True)
     for r in specs:
         r["edition"] = job.get("slot_title") or ""
+        if not r.get("list") and not os.environ.get("YT_JOB_FILE"):  # Kreis-Reel (07.12.2026): nur wenn der Worker ihn liefert (Telegram «reelbild kreis»)
+            try:
+                _, _, raw = http(f"{BASE}/yt-kreis?t={TOKEN}&id={r['id']}", timeout=60)
+                r["kreis"] = json.loads(raw); r["amp"] = kreis_amp(r)
+                print(f"Reel {r['k']}: Kreis, Rang {r['kreis'].get('rank')}, Ton-Bilder {len(r['amp'])}", flush=True)
+                continue
+            except Exception as ke:
+                print(f"Reel {r['k']}: kein Kreis ({ke})", flush=True)  # 404 = anderer Look
         if not r.get("list") and not os.environ.get("YT_JOB_FILE"):  # Duoton-Look (21.11.2026): nur wenn der Worker ihn liefert (Telegram «reelbild duo»)
             try:
                 _, _, raw = http(f"{BASE}/yt-duo?t={TOKEN}&id={r['id']}", timeout=30)
@@ -339,6 +369,9 @@ def build_reels(job, caps, scenes):
                     print("Reel-Upload Versuch", attempt + 1, r["k"], ue)
                     if attempt == 2: raise
                     time.sleep(10)
+            if m.get("cover") and os.path.exists(m["cover"]):  # Kreis-Reel: Titelbild fürs Profilraster
+                try: http(f"{BASE}/yt-cover?t={TOKEN}&k={r['k']}", open(m["cover"], "rb").read(), {"Content-Type": "image/jpeg"}, "POST", 120)
+                except Exception as ce: print("Cover-Upload", r["k"], ce, flush=True)
             done_list.append({"k": r["k"], "id": r["id"], "paras": r["paras"], "text": r["text"], "dur": round(T, 1), "end": end, "credit": (r.get("duo") or {}).get("credit") if r.get("img") else None})
             print("Reel", r["k"], r["theme"], round(T, 1), "s", os.path.getsize(out) // 1024, "KB")
         except Exception as ex:
