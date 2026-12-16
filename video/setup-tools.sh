@@ -23,13 +23,20 @@ else
 fi
 
 # 2) ffmpeg/ffprobe als fertige Datei (GitHub-Release, ohne apt)
+# 16.12.2026: BtbN baut «latest» täglich neu, in der Lücke 404 → Reels fielen aus. Darum der Reihe nach:
+# BtbN latest → johnvansickle (statisch) → apt mit update.
+ffget() { rm -rf /tmp/ffx && mkdir -p /tmp/ffx && retry 2 120 curl -fsSL -o /tmp/ffmpeg.tar.xz "$1" \
+  && tar -xJf /tmp/ffmpeg.tar.xz -C /tmp/ffx \
+  && sudo install -m 755 $(find /tmp/ffx -type f -name ffmpeg | head -1) $(find /tmp/ffx -type f -name ffprobe | head -1) /usr/local/bin/; }
 if want ffmpeg && ! { command -v ffmpeg && command -v ffprobe; } >/dev/null; then
-  if retry 3 120 curl -fsSL -o /tmp/ffmpeg.tar.xz https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz \
-     && tar -xJf /tmp/ffmpeg.tar.xz -C /tmp && sudo install -m 755 /tmp/ffmpeg-*/bin/ffmpeg /tmp/ffmpeg-*/bin/ffprobe /usr/local/bin/; then
-    echo "ffmpeg aus GitHub-Release"
+  if ffget https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz; then
+    echo "ffmpeg aus GitHub-Release (BtbN latest)"
+  elif ffget https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz; then
+    echo "ffmpeg von johnvansickle.com (statisch)"
   else
-    echo "GitHub-Download gescheitert → apt"
-    retry 2 300 sudo apt-get install -y ffmpeg >/dev/null || true
+    echo "Downloads gescheitert → apt (mit update)"
+    retry 1 180 sudo apt-get update -q >/dev/null || true
+    retry 2 300 sudo apt-get install -y --fix-missing ffmpeg >/dev/null || true
   fi
   ffprobe -version >/dev/null 2>&1 || fail "ffmpeg/ffprobe nicht installiert"
   echo "$(ffmpeg -version | head -1)"
