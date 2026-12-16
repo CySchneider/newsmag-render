@@ -355,7 +355,8 @@ function kreisPageJs() { // läuft im Browser: window.K (Daten), draw(t)
   const K = window.K, CX = 100, CY = 262, R = 66, dark = c => { const h = c.replace('#', ''); const n = parseInt(h.length === 3 ? h.split('').map(x => x + x).join('') : h, 16); return ((n >> 16 & 255) * .3 + (n >> 8 & 255) * .59 + (n & 255) * .11) < 70; };
   const RC = dark(K.c) ? '#E6EAF0' : K.c; // Ringe/Akzent: dunkle Rubrikfarbe (heikel) auf dunklem Grund → hell
   const rings = K.rings && K.rings.r.length ? K.rings : { r: [.27, .36, .45, .54, .63, .72, .81, .9, .98].map((x, i) => [x, i === 8 ? 1.6 : 1, .42 + i * .066]), d: Array.from({ length: 16 }, (_, i) => [.3 + (i * .043) % .66, i * 2.39996, .045 + (i % 3) * .012]) };
-  const icon = /^<svg/.test(K.ico) ? K.ico.replace('<svg', '<svg width="22" height="22" fill="currentColor"') : `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${K.ico}</svg>`;
+  const swiss = /class="ch"/.test(K.ico); // Schweizerkreuz: weiss direkt auf der Rubrikfläche, nie auf weissem Teller (sonst Rotes Kreuz, Cy 16.12.2026)
+  const icon = /^<svg/.test(K.ico) ? K.ico.replace('<svg', `<svg width="${swiss ? 30 : 22}" height="${swiss ? 30 : 22}" fill="currentColor"`) : `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${K.ico}</svg>`;
   const tag = K.rank ? `NEWS #${K.rank} VON ${K.total} · ${K.rub.toUpperCase()}` : `NEWS · ${K.rub.toUpperCase()}`;
   const A = i => K.amp.length ? K.amp[Math.max(0, Math.min(K.amp.length - 1, i))] : 0.35 + 0.25 * Math.sin(i / 4);
   const TW = String(K.title).split(/\s+/).filter(Boolean);
@@ -380,7 +381,7 @@ function kreisPageJs() { // läuft im Browser: window.K (Daten), draw(t)
     for (const g of rings.r) h += `<div class="ab" style="${ring(CX, CY, g[0] * R)};border:1px solid ${K.t};opacity:${g[2]}"></div>`;
     rings.d.forEach((g, i) => { const rr = g[0] * R, w = (12 / Math.max(rr, 8)) * (i % 2 ? 1 : -1.2), a = g[1] + t * w, d = Math.max(3, g[2] * R * 1.35), r = rr + Math.sin(t * 1.8 + i);
       h += `<div class="ab" style="left:${CX + Math.cos(a) * r - d / 2}px;top:${CY + Math.sin(a) * r - d / 2}px;width:${d}px;height:${d}px;background:${K.t}"></div>`; });
-    h += `<div class="ab" style="${ring(CX, CY, 20)};background:${K.t};color:${K.c};display:flex;align-items:center;justify-content:center">${icon}</div>`;
+    h += `<div class="ab" style="${ring(CX, CY, 20)};background:${swiss ? 'transparent' : K.t};color:${swiss ? K.t : K.c};display:flex;align-items:center;justify-content:center">${icon}</div>`;
     if (K.rank) h += `<div class="ab" style="${ring(CX + 47.5, CY - 47.5, 21)};background:#E6EAF0;border:3.5px solid #1D2533;color:#1D2533;font-weight:900;font-size:${K.rank > 9 ? 18 : 23}px;display:flex;align-items:center;justify-content:center;line-height:1">${K.rank}</div>`;
     h += `</div>`;
     // Ticker: alle Themen der Karte, nur am Anfang und am Schluss
@@ -410,13 +411,14 @@ function kreisPageJs() { // läuft im Browser: window.K (Daten), draw(t)
   };
 }
 function kreisCoverHtml(K) { // Titelbild 1080×1920 (Mitte 3:4 = Profilraster): Rubrikfläche, angeschnittener Kreis, Icon, Rang, Kurzzeile gross, Nebel hinter dem Titel
-  const icon = /^<svg/.test(K.ico) ? K.ico.replace('<svg', '<svg width="58" height="58" fill="currentColor"') : `<svg width="58" height="58" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${K.ico}</svg>`;
+  const swiss = /class="ch"/.test(K.ico); // Schweizerkreuz ohne Teller (siehe kreisPageJs)
+  const icon = /^<svg/.test(K.ico) ? K.ico.replace('<svg', `<svg width="${swiss ? 100 : 58}" height="${swiss ? 100 : 58}" fill="currentColor"`) : `<svg width="58" height="58" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${K.ico}</svg>`;
   const rings = [[90, 2, .35], [135, 2, .42], [180, 2, .5], [225, 2, .58], [268, 3, .7]].map(([r, w, o]) => `<div class="ab" style="left:${400 - r}px;top:${260 - r}px;width:${2 * r}px;height:${2 * r}px;border:${w}px solid currentColor;opacity:${o}"></div>`).join('');
   const dots = [[318, 98, 20], [470, 150, 16], [250, 300, 22], [520, 330, 18], [300, 430, 14], [420, 440, 20], [205, 190, 16], [560, 230, 14]].map(([x, y, d]) => `<div class="ab" style="left:${x}px;top:${y}px;width:${d}px;height:${d}px;background:currentColor"></div>`).join('');
   const day = (String(K.stand).match(/^(\d+\.\d+\.)/) || [])[1] || '';
   return `<!doctype html><html><head><meta charset="utf-8"><style>${kcss}</style></head><body><div id="s" style="background:${K.c};color:${K.t}"><div style="position:absolute;left:0;top:120px;width:540px;height:720px;overflow:hidden">
 <div class="ab" style="left:120px;top:-20px;width:560px;height:560px;border:7px solid #E6EAF0"></div>${rings}${dots}
-<div class="ab" style="left:340px;top:200px;width:120px;height:120px;background:currentColor;display:flex;align-items:center;justify-content:center"><span style="color:${K.c};display:flex">${icon}</span></div>
+<div class="ab" style="left:340px;top:200px;width:120px;height:120px;background:${swiss ? 'transparent' : 'currentColor'};display:flex;align-items:center;justify-content:center"><span style="color:${swiss ? K.t : K.c};display:flex">${icon}</span></div>
 ${K.rank ? `<div class="ab" style="left:148px;top:8px;width:108px;height:108px;background:#E6EAF0;border:9px solid #1D2533;color:#1D2533;font-weight:900;font-size:${K.rank > 9 ? 48 : 60}px;display:flex;align-items:center;justify-content:center;line-height:1">${K.rank}</div>` : ''}
 <div style="position:absolute;left:0;right:0;bottom:0;height:520px;background:linear-gradient(to top,${K.c} 0%,${K.c} 42%,${K.c}00 100%);opacity:.94"></div>
 <div id="kz" style="position:absolute;left:34px;right:34px;bottom:84px;font-size:84px;font-weight:900;font-stretch:68%;line-height:.9;text-transform:uppercase;text-shadow:0 0 28px ${K.c},0 0 10px ${K.c}">${esc(K.kz)}</div>
